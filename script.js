@@ -1,0 +1,28 @@
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+let balance = Number(localStorage.getItem('sp_balance') || 150000);
+let free = 128;
+let savedZone = localStorage.getItem('sp_zone') || 'Khu B';
+let savedColumn = localStorage.getItem('sp_column') || 'B12';
+let activities = JSON.parse(localStorage.getItem('sp_activities') || '[]');
+let selectedAmount = 100000;
+const money = n => Number(n).toLocaleString('vi-VN') + 'đ';
+function toast(message){const t=$('#toast');t.textContent=message;t.classList.add('show');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>t.classList.remove('show'),2600)}
+function showPage(name){$$('.page').forEach(p=>p.classList.remove('active'));$('#page-'+name).classList.add('active');$$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===name));$('#pageCrumb').textContent=({dashboard:'Tổng quan',parking:'Sơ đồ bãi xe',checkin:'Check-in / Check-out',findcar:'Tìm vị trí xe',wallet:'Ví & thanh toán',history:'Lịch sử gửi xe',profile:'Tài khoản'})[name];$('#sidebar').classList.remove('open');window.scrollTo({top:0,behavior:'smooth'})}
+$$('.nav-item').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
+$('#mobileMenu').addEventListener('click',()=>$('#sidebar').classList.toggle('open'));
+$('#today').textContent=new Date().toLocaleDateString('vi-VN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+function updateBalance(){localStorage.setItem('sp_balance',balance);$('#balanceTop').innerHTML=balance.toLocaleString('vi-VN')+' <small>đ</small>';$('#walletBalance').textContent=money(balance)}
+function addActivity(item){activities.unshift(item);activities=activities.slice(0,30);localStorage.setItem('sp_activities',JSON.stringify(activities));renderHistory()}
+function renderHistory(){const rows=activities.map((a,i)=>`<tr><td>#SP${String(129+i).padStart(5,'0')}</td><td>${a.plate}</td><td>${a.time}</td><td>${a.type}</td><td>${a.amount}</td><td><span class="status ${a.status==='Đang gửi'?'status-ok':'status-done'}">${a.status}</span></td></tr>`).join('');if(rows)$('#historyRows').innerHTML=rows;$('#recentRows').innerHTML=activities.slice(0,2).map(a=>`<tr><td><b>${a.type}</b></td><td>${a.time}</td><td>${a.plate}</td><td>${a.amount}</td><td><span class="status ${a.status==='Đang gửi'?'status-ok':'status-done'}">${a.status}</span></td></tr>`).join('')||'<tr><td colspan="5">Chưa có hoạt động mới.</td></tr>'}
+function currentTime(){return new Date().toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}
+$('#parkingForm').addEventListener('submit',e=>{e.preventDefault();const plate=$('#plateInput').value.trim().toUpperCase();const action=$('input[name="action"]:checked').value;const box=$('#parkingResult');if(action==='in'){free=Math.max(0,free-1);box.classList.remove('hidden');box.innerHTML=`<b>✓ Check-in thành công!</b><br>Biển số: ${plate}<br>Vui lòng lưu vị trí xe tại cột đỗ bằng chức năng Tìm vị trí xe.`;addActivity({plate,time:currentTime(),type:'Gửi xe',amount:'—',status:'Đang gửi'});toast('Check-in thành công (mô phỏng).')}else{const fee=5000;if(balance>=fee){balance-=fee;updateBalance();box.classList.remove('hidden');box.innerHTML=`<b>✓ Check-out thành công!</b><br>Biển số: ${plate}<br>Phí gửi xe: ${money(fee)} đã được trừ từ ví.`;addActivity({plate,time:currentTime(),type:'Thanh toán',amount:money(fee),status:'Thành công'});toast('Đã thanh toán phí gửi xe.')}else{box.classList.remove('hidden');box.innerHTML=`<b>! Số dư không đủ – ghi nhận ghi nợ 1 lượt.</b><br>Phí cần thanh toán: ${money(fee)}. Bạn có thể nạp tiền sau.`;addActivity({plate,time:currentTime(),type:'Ghi nợ 1 lượt',amount:money(fee),status:'Chờ thanh toán'});toast('Đã mô phỏng ghi nợ 1 lượt.')}}});
+$('#simulateScan').addEventListener('click',()=>{$('#plateInput').value='29X1-12345';toast('Đã nhận diện mã QR sinh viên mẫu. Vui lòng xác nhận thao tác.')});
+$('#locationForm').addEventListener('submit',e=>{e.preventDefault();savedZone=$('#zoneInput').value;savedColumn=$('#columnInput').value.trim().toUpperCase();localStorage.setItem('sp_zone',savedZone);localStorage.setItem('sp_column',savedColumn);$('#savedLocation').textContent=savedZone+' – Cột '+savedColumn;toast('Đã lưu vị trí xe thành công!')});
+function zoneInfo(zone,empty,total,used){$('#zoneDetail').innerHTML=`<b>${'Khu '+zone}</b> · Còn <b>${empty}</b> / ${total} chỗ trống · Công suất sử dụng ${used}%. ${empty<10?'Khu vực sắp hết chỗ, hãy cân nhắc khu khác.':'Khu vực vẫn có thể tiếp nhận xe.'}`}
+$$('.amount-options button').forEach(b=>b.addEventListener('click',()=>{$$('.amount-options button').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');selectedAmount=Number(b.dataset.amount);$('#customAmount').value=''}));
+$('#customAmount').addEventListener('input',()=>{$$('.amount-options button').forEach(x=>x.classList.remove('selected'))});
+$('#topupBtn').addEventListener('click',()=>{const amount=Number($('#customAmount').value)||selectedAmount;if(amount<1000){toast('Số tiền nạp tối thiểu là 1.000đ.');return}balance+=amount;updateBalance();addActivity({plate:'Ví điện tử',time:currentTime(),type:'Nạp tiền',amount:'+'+money(amount),status:'Thành công'});toast('Nạp tiền mô phỏng thành công: '+money(amount))});
+$('#historySearch').addEventListener('input',e=>{$$('#historyRows tr').forEach(r=>r.style.display=r.textContent.toLowerCase().includes(e.target.value.toLowerCase())?'':'none')});
+$('#notificationBtn').addEventListener('click',()=>toast('Nhắc nhở: Hãy quét QR tại cột đỗ để lưu vị trí xe.'));
+updateBalance();$('#savedLocation').textContent=savedZone+' – Cột '+savedColumn;$('#zoneInput').value=savedZone;$('#columnInput').value=savedColumn;renderHistory();
